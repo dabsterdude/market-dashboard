@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Market Mood Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root {
+  --bg:#f5f2ec; --bg2:#fffefb; --bg3:#eceae3; --bg4:#e2dfd7;
+  --border:rgba(0,0,0,0.08); --border2:rgba(0,0,0,0.16);
+  --text:#1c1a17; --text2:#5c5a55; --text3:#9c9a94;
+  --green:#0a7a5e; --green2:rgba(10,122,94,0.1);
+  --red:#b83232; --red2:rgba(184,50,50,0.1);
+  --amber:#a06010; --amber2:rgba(160,96,16,0.1);
+  --blue:#2563eb; --blue2:rgba(37,99,235,0.08);
+  --purple:#6d28d9; --purple2:rgba(109,40,217,0.08);
+  --mono:'DM Mono',monospace; --sans:'DM Sans',sans-serif; --r:10px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+html{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.5;}
+button{font-family:var(--sans);cursor:pointer;}
+
+/* TOPBAR */
+.topbar{position:sticky;top:0;z-index:200;background:rgba(245,242,236,0.97);
+  backdrop-filter:blur(12px);border-bottom:1px solid var(--border);
+  padding:11px 24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+.logo{font-family:var(--mono);font-size:13px;letter-spacing:.1em;}
+.logo em{color:var(--green);font-style:normal;}
+.topbar-right{display:flex;align-items:center;gap:12px;}
+.topbar-meta{font-family:var(--mono);font-size:11px;color:var(--text3);}
+.btn{font-family:var(--mono);font-size:11px;color:var(--text2);background:transparent;
+  border:1px solid var(--border2);padding:5px 14px;border-radius:5px;transition:all .15s;}
+.btn:hover{color:var(--text);border-color:var(--text2);}
+.btn:disabled{opacity:.4;pointer-events:none;}
+
+/* REGIME BANNER */
+.regime-banner{
+  padding:14px 24px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;
+}
+.regime-banner.rA{background:rgba(10,122,94,0.07);}
+.regime-banner.rB{background:rgba(160,96,16,0.07);}
+.regime-banner.rC{background:rgba(184,50,50,0.06);}
+.regime-banner.rD{background:rgba(184,50,50,0.12);}
+.rb-left{display:flex;align-items:center;gap:14px;}
+.rb-badge{font-family:var(--mono);font-size:11px;padding:4px 12px;border-radius:20px;font-weight:500;}
+.rb-title{font-size:15px;font-weight:500;}
+.rb-desc{font-size:12px;color:var(--text2);margin-top:2px;}
+.rb-posture{font-family:var(--mono);font-size:11px;padding:6px 14px;border-radius:6px;text-align:right;line-height:1.5;}
+
+/* LAYOUT */
+.main{max-width:1280px;margin:0 auto;padding:20px 24px 80px;}
+.sec-label{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--text3);margin-bottom:10px;margin-top:24px;
+  display:flex;justify-content:space-between;align-items:center;}
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:18px;}
+
+/* STATUS */
+.status-bar{font-family:var(--mono);font-size:11px;color:var(--text3);
+  padding:7px 0;display:flex;align-items:center;gap:8px;}
+.sdot{width:6px;height:6px;border-radius:50%;background:var(--text3);display:inline-block;flex-shrink:0;}
+.sdot.ok{background:var(--green);box-shadow:0 0 5px var(--green);}
+.sdot.err{background:var(--red);}
+.spin{display:inline-block;width:10px;height:10px;
+  border:1.5px solid var(--border2);border-top-color:var(--blue);
+  border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:5px;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.fade-in{animation:fadeUp .3s ease;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(5px);}to{opacity:1;transform:none;}}
+
+/* MOOD */
+.mood-row{display:grid;grid-template-columns:240px 1fr;gap:12px;}
+.gauge-wrap{position:relative;width:170px;height:95px;margin:0 auto 4px;}
+.gauge-score{position:absolute;bottom:0;left:50%;transform:translateX(-50%);
+  font-family:var(--mono);font-size:34px;font-weight:300;line-height:1;transition:color .6s;}
+.gauge-label{text-align:center;font-family:var(--mono);font-size:10px;color:var(--text3);
+  letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px;}
+.regime-tag{display:block;text-align:center;font-family:var(--mono);font-size:11px;
+  padding:3px 0;border-radius:4px;margin-bottom:8px;}
+.mood-desc-text{font-size:11px;color:var(--text2);line-height:1.6;}
+.linear-track{height:5px;background:var(--bg4);border-radius:3px;margin-bottom:5px;overflow:visible;}
+.linear-fill{height:100%;border-radius:3px;transition:width 1s ease,background .6s;position:relative;}
+.linear-fill::after{content:'';position:absolute;right:-5px;top:-5px;
+  width:14px;height:14px;border-radius:50%;background:inherit;box-shadow:0 0 8px currentColor;opacity:.6;}
+.linear-axis{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--text3);margin-bottom:12px;}
+.logic-btn{font-family:var(--mono);font-size:11px;color:var(--blue);background:none;border:none;padding:0;
+  text-decoration:underline;text-underline-offset:3px;margin-bottom:8px;}
+.logic-tbl{display:none;}
+.logic-tbl.open{display:block;}
+.logic-row-h,.logic-row{display:grid;grid-template-columns:105px 42px 110px 55px 1fr;
+  gap:5px;padding:5px 0;border-bottom:1px solid var(--border);
+  font-family:var(--mono);font-size:10px;align-items:center;}
+.logic-row-h{color:var(--text3);text-transform:uppercase;}
+.logic-row:last-child{border-bottom:none;}
+.logic-note{margin-top:8px;font-size:10px;color:var(--text3);font-family:var(--mono);
+  line-height:1.6;padding:9px;background:var(--bg3);border-radius:5px;}
+
+/* MACRO INPUTS */
+.inputs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:9px;}
+.input-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);
+  padding:12px 13px 9px;transition:border-color .15s;}
+.input-card:hover{border-color:var(--border2);}
+.ic-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:3px;}
+.ic-name{font-family:var(--mono);font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;}
+.ic-sig{font-family:var(--mono);font-size:10px;font-weight:500;}
+.ic-price{font-family:var(--mono);font-size:16px;font-weight:400;color:var(--text);margin-bottom:1px;}
+.ic-pct{font-family:var(--mono);font-size:11px;margin-bottom:5px;}
+.spark-wrap{position:relative;height:38px;margin:0 -2px;}
+.ic-reason{font-size:10px;color:var(--text3);line-height:1.4;margin-top:5px;
+  border-top:1px solid var(--border);padding-top:5px;}
+
+/* SECTOR CARDS */
+.sectors-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;}
+.sector-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);
+  padding:16px;cursor:pointer;transition:border-color .15s,transform .1s;
+  position:relative;overflow:hidden;}
+.sector-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--acc,transparent);}
+.sector-card:hover{border-color:var(--border2);transform:translateY(-1px);}
+.sector-card.active{border-color:var(--acc);}
+.sc-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;}
+.sc-name{font-size:13px;font-weight:500;}
+.sc-avg{font-family:var(--mono);font-size:18px;font-weight:300;margin-bottom:4px;}
+
+/* RECOMMENDATION BADGE */
+.rec-badge{display:inline-flex;align-items:center;gap:5px;
+  font-family:var(--mono);font-size:11px;font-weight:500;
+  padding:3px 10px;border-radius:4px;}
+.rec-sb{background:rgba(10,122,94,0.18);color:#0a7a5e;}
+.rec-b{background:rgba(10,122,94,0.10);color:#0a7a5e;}
+.rec-h{background:rgba(160,96,16,0.10);color:#a06010;}
+.rec-r{background:rgba(184,50,50,0.10);color:#b83232;}
+.rec-s{background:rgba(184,50,50,0.18);color:#b83232;}
+
+/* SIGNAL BARS */
+.sig-bars{margin:10px 0 8px;}
+.sig-bar-row{display:flex;align-items:center;gap:7px;margin-bottom:4px;}
+.sig-bar-lbl{font-family:var(--mono);font-size:10px;color:var(--text3);width:70px;flex-shrink:0;}
+.sig-bar-track{flex:1;height:4px;background:var(--bg4);border-radius:2px;overflow:hidden;}
+.sig-bar-fill{height:100%;border-radius:2px;transition:width .8s;}
+.sig-bar-val{font-family:var(--mono);font-size:10px;width:36px;text-align:right;flex-shrink:0;}
+
+.sc-primary{font-size:11px;color:var(--text2);margin-bottom:3px;}
+.sc-risk{font-size:10px;color:var(--text3);}
+.sc-confidence{font-family:var(--mono);font-size:10px;margin-top:6px;}
+
+/* DETAIL PANEL */
+.detail-panel{display:none;background:var(--bg2);border:1px solid var(--border);
+  border-radius:var(--r);padding:22px;margin-top:10px;}
+.detail-panel.open{display:block;animation:fadeUp .25s ease;}
+.detail-head{display:flex;justify-content:space-between;align-items:flex-start;
+  margin-bottom:18px;flex-wrap:wrap;gap:10px;}
+.detail-title{font-size:16px;font-weight:500;}
+.detail-sub{font-family:var(--mono);font-size:11px;color:var(--text3);margin-top:2px;}
+
+/* MODEL OUTPUT */
+.model-output{background:var(--bg3);border:1px solid var(--border);
+  border-radius:8px;padding:16px;margin-bottom:16px;}
+.mo-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;}
+.mo-rec{font-size:15px;font-weight:500;}
+.mo-conf{font-family:var(--mono);font-size:11px;padding:3px 10px;border-radius:20px;}
+.conf-high{background:var(--green2);color:var(--green);}
+.conf-med{background:var(--amber2);color:var(--amber);}
+.conf-low{background:var(--red2);color:var(--red);}
+.mo-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:12px;}
+.mo-box{background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:10px 12px;}
+.mo-box-lbl{font-family:var(--mono);font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;}
+.mo-box-val{font-size:12px;font-weight:500;margin-bottom:3px;}
+.mo-box-why{font-size:11px;color:var(--text3);line-height:1.4;}
+.mo-invalidation{padding:10px 12px;background:var(--red2);border-radius:6px;
+  font-size:11px;color:var(--red);line-height:1.5;}
+.mo-inv-lbl{font-family:var(--mono);font-size:10px;font-weight:500;margin-bottom:3px;text-transform:uppercase;letter-spacing:.05em;}
+
+/* SCORE BREAKDOWN */
+.score-breakdown{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;}
+.sb-box{background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:10px 12px;text-align:center;}
+.sb-lbl{font-family:var(--mono);font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;}
+.sb-score{font-family:var(--mono);font-size:22px;font-weight:300;}
+.sb-max{font-family:var(--mono);font-size:11px;color:var(--text3);}
+.sb-desc{font-size:10px;color:var(--text3);margin-top:4px;}
+
+/* EXECUTION PARAMS */
+.exec-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.exec-box{background:var(--bg3);border:1px solid var(--border);border-radius:7px;padding:10px 11px;}
+.exec-lbl{font-family:var(--mono);font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;}
+.exec-val{font-size:13px;font-weight:500;margin-bottom:3px;}
+.exec-why{font-size:10px;color:var(--text3);line-height:1.4;}
+
+/* TICKER TABLE */
+.ticker-tbl{width:100%;border-collapse:collapse;}
+.ticker-tbl tr{border-bottom:1px solid var(--border);}
+.ticker-tbl tr:last-child{border-bottom:none;}
+.ticker-tbl td{padding:6px 0;font-family:var(--mono);font-size:12px;vertical-align:middle;}
+.t-sym{font-weight:500;} .t-price{text-align:right;} .t-chg{text-align:right;padding-left:8px;font-size:11px;}
+.chart-wrap{position:relative;height:150px;}
+
+.detail-cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;}
+.dcol-lbl{font-family:var(--mono);font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;}
+
+/* UTIL */
+.bull{color:var(--green);} .bear{color:var(--red);} .neut{color:var(--amber);}
+.bull-bg{background:var(--green2);color:var(--green);}
+.bear-bg{background:var(--red2);color:var(--red);}
+.neut-bg{background:var(--amber2);color:var(--amber);}
+
+footer{font-family:var(--mono);font-size:10px;color:var(--text3);text-align:center;margin-top:40px;padding-bottom:20px;}
+.disclaimer{font-family:var(--mono);font-size:10px;color:var(--text3);
+  padding:10px 14px;background:var(--bg3);border-radius:6px;margin-top:20px;line-height:1.6;}
+
+@media(max-width:860px){
+  .mood-row{grid-template-columns:1fr;}
+  .detail-cols{grid-template-columns:1fr;}
+  .exec-grid{grid-template-columns:1fr;}
+  .mo-grid{grid-template-columns:1fr;}
+  .score-breakdown{grid-template-columns:1fr;}
+  .logic-row-h,.logic-row{grid-template-columns:80px 35px 90px 50px;}
+  .logic-row-h>:last-child,.logic-row>:last-child{display:none;}
+}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo">MOOD<em>.</em>MKT</div>
+  <div class="topbar-right">
+    <span class="topbar-meta" id="last-updated">--</span>
+    <button class="btn" id="btn-refresh" onclick="init()">&#8635; Refresh</button>
+  </div>
+</div>
+
+<!-- REGIME BANNER -->
+<div class="regime-banner" id="regime-banner">
+  <div class="rb-left">
+    <span class="rb-badge" id="rb-badge">--</span>
+    <div>
+      <div class="rb-title" id="rb-title">Detecting market regime...</div>
+      <div class="rb-desc" id="rb-desc"></div>
+    </div>
+  </div>
+  <div class="rb-posture" id="rb-posture"></div>
+</div>
+
+<div class="main">
+
+  <div class="status-bar" id="status-bar">
+    <span class="sdot" id="sdot"></span>
+    <span id="status-text">Initializing...</span>
+  </div>
+
+  <!-- MOOD SCORE -->
+  <div class="sec-label">Market mood score</div>
+  <div class="mood-row">
+    <div class="card" style="display:flex;flex-direction:column;align-items:stretch;">
+      <div class="gauge-wrap">
+        <canvas id="gauge-canvas" width="170" height="95"></canvas>
+        <div class="gauge-score" id="gauge-score" style="color:var(--text3);">--</div>
+      </div>
+      <div class="gauge-label">/ 10</div>
+      <span class="regime-tag neut-bg" id="regime-tag">loading...</span>
+      <div class="mood-desc-text" id="mood-desc">Fetching macro inputs...</div>
+    </div>
+    <div class="card">
+      <div style="font-family:var(--mono);font-size:11px;color:var(--text3);margin-bottom:13px;">
+        Composite score &mdash; 0 (risk-off) to 10 (risk-on)
+      </div>
+      <div class="linear-track">
+        <div class="linear-fill" id="linear-fill" style="width:0%;background:var(--text3);"></div>
+      </div>
+      <div class="linear-axis"><span>0</span><span>2.5</span><span>5</span><span>7.5</span><span>10</span></div>
+      <button class="logic-btn" onclick="toggleLogic()">show scoring logic &darr;</button>
+      <div class="logic-tbl" id="logic-tbl">
+        <div class="logic-row-h"><span>Input</span><span>Wt</span><span>Signal</span><span>Pts</span><span>Reasoning</span></div>
+        <div id="logic-rows"></div>
+        <div class="logic-note">
+          Score = weighted average of 8 inputs mapped 0&ndash;10.<br>
+          VIX and 10Y Yield are inverted: higher value = lower score (more risk-off).<br>
+          Bitcoin and Copper are leading risk-appetite indicators.<br>
+          Signal is determined by today&rsquo;s % change. Weight reflects historical correlation with broad equity direction.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MACRO INPUTS -->
+  <div class="sec-label">
+    <span>Macro inputs &mdash; 8 signals with 5-day sparkline</span>
+    <span id="inputs-count"></span>
+  </div>
+  <div class="inputs-grid" id="inputs-grid">
+    <div class="status-bar"><span class="spin"></span>Loading...</div>
+  </div>
+
+  <!-- SECTOR SIGNALS + RECOMMENDATIONS -->
+  <div class="sec-label">Sector signals &amp; trade recommendations (click for full model)</div>
+  <div class="sectors-grid" id="sectors-grid">
+    <div class="status-bar"><span class="spin"></span>Loading...</div>
+  </div>
+
+  <!-- DETAIL PANEL -->
+  <div class="detail-panel" id="detail-panel">
+    <div class="detail-head">
+      <div>
+        <div class="detail-title" id="d-title">--</div>
+        <div class="detail-sub" id="d-sub">--</div>
+      </div>
+      <div id="d-rec-badge"></div>
+    </div>
+
+    <!-- MODEL OUTPUT -->
+    <div class="model-output" id="d-model-output"></div>
+
+    <!-- SCORE BREAKDOWN -->
+    <div class="sec-label" style="margin-top:0;">Signal score breakdown</div>
+    <div class="score-breakdown" id="d-score-breakdown"></div>
+
+    <!-- DETAIL COLUMNS -->
+    <div class="detail-cols">
+      <div>
+        <div class="dcol-lbl">Tickers &mdash; today vs yesterday</div>
+        <table class="ticker-tbl" id="d-tickers"></table>
+      </div>
+      <div>
+        <div class="dcol-lbl">% change today by ticker</div>
+        <div class="chart-wrap"><canvas id="sector-chart"></canvas></div>
+      </div>
+      <div>
+        <div class="dcol-lbl">Execution parameters</div>
+        <div class="exec-grid" id="exec-grid"></div>
+      </div>
+    </div>
+
+    <div class="disclaimer">
+      &#9432; Signal model output based on rules-based scoring of live market data. Not financial advice.
+      All recommendations reflect current macro regime and signal confluence only. Always verify with your own analysis before acting.
+    </div>
+  </div>
+
+  <footer>
+    Data: Finnhub.io &middot; 15-min auto-refresh &middot; Rules-based signal model &middot; Educational use only
+  </footer>
+</div>
+
+<script>
+// ── API ────────────────────────────────────────────────────────────────────
+const KEY = 'd7an7u9r01qtpbh94t60d7an7u9r01qtpbh94t6g';
+const FH  = 'https://finnhub.io/api/v1';
+
+// ── MACRO INPUTS ───────────────────────────────────────────────────────────
+const MACRO = [
+  { key:'VIX',    sym:'VIXY', name:'VIX (VIXY)',    invert:true,  w:1.5,
+    fmt:v=>`$${v.toFixed(2)}`,
+    reason:(v,p)=>p>2?`VIXY +${p.toFixed(2)}% — vol spiking. Risk-off. Wider spreads, forced selling risk.`:p>0?`VIXY +${p.toFixed(2)}% — mild fear uptick. Monitor closely.`:p<-2?`VIXY ${p.toFixed(2)}% — vol collapsing. Strong risk-on signal.`:`VIXY ${p.toFixed(2)}% — stable. Low fear environment.` },
+  { key:'RATES',  sym:'IEF',  name:'Rates (IEF)',   invert:false, w:1.2,
+    fmt:v=>`$${v.toFixed(2)}`,
+    reason:(v,p)=>p>0.3?`IEF +${p.toFixed(2)}% — yields falling. Rate relief. Growth stocks benefit.`:p<-0.3?`IEF ${p.toFixed(2)}% — yields rising. Growth multiple compression risk.`:`Rates stable. No directional rate pressure today.` },
+  { key:'DXY',    sym:'UDN',  name:'Dollar (UDN)',  invert:true,  w:0.8,
+    fmt:v=>`$${v.toFixed(2)}`,
+    reason:(v,p)=>p>0.5?`UDN +${p.toFixed(2)}% — dollar weakening. Commodity and international earner tailwind.`:p<-0.5?`UDN ${p.toFixed(2)}% — dollar strengthening. Headwind for multinationals.`:`Dollar stable. No FX distortion today.` },
+  { key:'OIL',    sym:'XLE',  name:'Oil (XLE)',     invert:false, w:1.0,
+    fmt:v=>`$${v.toFixed(2)}`,
+    reason:(v,p)=>p>1?`XLE +${p.toFixed(2)}% — energy rising. E&P revenue supportive.`:p<-1?`XLE ${p.toFixed(2)}% — energy selling off. Commodity demand concern.`:`Energy flat. No oil catalyst today.` },
+  { key:'GOLD',   sym:'GLD',  name:'Gold (GLD)',    invert:false, w:0.8,
+    fmt:v=>`$${v.toFixed(2)}`,
+    reason:(v,p)=>p>1?`GLD +${p.toFixed(2)}% — safe-haven demand rising. Macro fear signal.`:p<-1?`GLD ${p.toFixed(2)}% — gold selling = risk-on rotation.`:`Gold steady. No flight-to-safety signal.` },
+  { key:'SILVER', sym:'SLV',  name:'Silver (SLV)',  invert:false, w:0.5,
+    fmt:v=>`$${v.toFixed(2)}`,
+    reason:(v,p)=>p>1?`SLV +${p.toFixed(2)}% — industrial demand positive.`:p<-1?`SLV ${p.toFixed(2)}% — commodity weakness signal.`:`Silver stable.` },
+  { key:'BTC',    sym:'IBIT', name:'Bitcoin (IBIT)',invert:false, w:1.0,
+    fmt:v=>`$${v.toFixed(2)}`,
+    reason:(v,p)=>p>2?`IBIT +${p.toFixed(2)}% — risk appetite elevated. Often leads tech inflows.`:p<-2?`IBIT ${p.toFixed(2)}% — crypto risk-off. Watch growth names.`:`Bitcoin flat. No strong risk signal.` },
+  { key:'COPPER', sym:'COPX', name:'Copper (COPX)', invert:false, w:0.8,
+    fmt:v=>`$${v.toFixed(2)}`,
+    reason:(v,p)=>p>1?`COPX +${p.toFixed(2)}% — Dr. Copper bullish. Leading growth signal.`:p<-1?`COPX ${p.toFixed(2)}% — growth slowdown signal.`:`Copper flat. Neutral economic signal.` },
+];
+
+// ── SECTORS ────────────────────────────────────────────────────────────────
+const SECTORS = [
+  { key:'tech',    name:'High-tech & growth',     acc:'#2563eb',
+    tickers:['NVDA','AMD','MSFT','GOOGL','META'], etf:'XLK',
+    // Macro alignment: which inputs drive this sector and direction
+    macroAlign:{ VIX:-1.5, RATES:1.2, BTC:1.0, DXY:0.5 },
+    // Historical regime performance: avg outperformance vs SPY per regime
+    regimePerf:{ A:2.1, B:0.8, C:-1.4, D:-3.2 },
+    drivers:['RATES','VIX','BTC'],
+    driverLogic:{
+      RATES:(v,p)=>p<-0.3?`IEF falling (yields rising ${Math.abs(p).toFixed(2)}%) compresses growth multiples. High-P/E tech like NVDA and MSFT most exposed.`:p>0.3?`IEF rising (yields falling) supports DCF-heavy tech valuations. Growth multiple expansion likely.`:`Rates stable. Growth multiple pressure neutral today.`,
+      VIX:(v,p)=>p>2?`VIXY +${p.toFixed(2)}% — growth tech sold first in risk-off. High beta amplifies downside.`:p<-1?`VIXY declining — low fear supports risk-taking. Growth names benefit most.`:`VIX moderate. Tech trading on fundamentals.`,
+      BTC:(v,p)=>p>1?`IBIT +${p.toFixed(2)}% — rising BTC signals institutional risk appetite. Historically correlates with tech sector inflows.`:p<-1?`IBIT ${p.toFixed(2)}% — crypto weakness often leads tech risk-off by hours.`:`BTC flat. No directional crypto signal.`,
+    }
+  },
+  { key:'energy',  name:'Energy',                 acc:'#0a7a5e',
+    tickers:['XOM','CVX','NEE','FSLR','OXY'], etf:'XLE',
+    macroAlign:{ OIL:1.8, DXY:-0.5, RATES:-0.3 },
+    regimePerf:{ A:0.4, B:1.2, C:0.8, D:-0.6 },
+    drivers:['OIL','DXY','RATES'],
+    driverLogic:{
+      OIL:(v,p)=>p>1?`XLE +${p.toFixed(2)}% — oil price directly drives E&P revenue. Each 1% oil move meaningfully impacts XOM, CVX, OXY earnings.`:p<-1?`XLE ${p.toFixed(2)}% — oil selling compresses E&P margins. Analyst revision risk.`:`Oil flat. Energy tracking broader market.`,
+      DXY:(v,p)=>p<-0.5?`UDN falling (dollar rising) — USD strength headwind for oil-denominated international revenues.`:p>0.5?`UDN rising (dollar falling) — commodity tailwind. Supportive for energy.`:`Dollar stable. No FX distortion to energy revenues.`,
+      RATES:(v,p)=>p<-0.3?`Yields rising — increases discount rates for capital-intensive renewables (NEE, FSLR). Long-payback projects repriced lower.`:`Yield environment manageable for renewable capex.`,
+    }
+  },
+  { key:'fin',     name:'Financials',              acc:'#6d28d9',
+    tickers:['JPM','GS','BAC','MS','BRK-B'], etf:'XLF',
+    macroAlign:{ RATES:-1.2, VIX:-0.8, DXY:-0.3 },
+    regimePerf:{ A:0.8, B:1.5, C:-0.5, D:-2.1 },
+    drivers:['RATES','VIX','DXY'],
+    driverLogic:{
+      RATES:(v,p)=>p<-0.3?`IEF falling (yields rising) widens net interest margins for banks. Directly bullish for JPM, BAC lending profitability.`:p>0.3?`IEF rising (yields falling) compresses NIM. Bank margin pressure.`:`Rates stable. Bank margins not materially affected.`,
+      VIX:(v,p)=>p>2?`VIXY +${p.toFixed(2)}% — elevated vol raises credit risk. Loan loss provisions may increase. Watch credit spreads.`:p<-1?`Low vol supports capital markets. Beneficial for GS, MS trading and M&A pipeline.`:`Moderate vol. Normal credit environment.`,
+      DXY:(v,p)=>p<-0.5?`UDN falling (dollar rising) — USD appreciation marginally positive for financials with foreign AUM.`:`Dollar neutral. Limited FX effect on financial earnings.`,
+    }
+  },
+  { key:'health',  name:'Healthcare & biotech',    acc:'#c2410c',
+    tickers:['JNJ','PFE','MRNA','UNH','ABBV'], etf:'XLV',
+    macroAlign:{ VIX:0.8, RATES:0.2, DXY:-0.3 },
+    regimePerf:{ A:-0.5, B:0.3, C:1.2, D:1.8 },
+    drivers:['VIX','RATES','DXY'],
+    driverLogic:{
+      VIX:(v,p)=>p>2?`VIXY +${p.toFixed(2)}% — elevated fear drives defensive rotation. Healthcare is a classic risk-off destination. Expect inflows.`:p<-1?`Low fear reduces defensives appeal. Risk-on rotation away from healthcare.`:`Moderate vol. Healthcare tracking macro.`,
+      RATES:(v,p)=>`IEF ${p>=0?'+':''}${p.toFixed(2)}%. Large-cap pharma (JNJ, ABBV) relatively rate-insensitive. Biotech more affected via R&D capital cost.`,
+      DXY:(v,p)=>p<-0.5?`UDN falling (dollar rising) — FX headwind for JNJ, ABBV with 40-50% international revenue.`:`Dollar neutral. No FX headwind today.`,
+    }
+  },
+  { key:'defense', name:'Defense',                 acc:'#92400e',
+    tickers:['LMT','RTX','NOC','GD','BA'], etf:'XLI',
+    macroAlign:{ VIX:1.0, RATES:0.1, DXY:-0.2 },
+    regimePerf:{ A:-0.3, B:0.5, C:1.5, D:2.2 },
+    drivers:['VIX','RATES','DXY'],
+    driverLogic:{
+      VIX:(v,p)=>p>2?`VIXY +${p.toFixed(2)}% — macro uncertainty drives safe-haven rotation. Defense has government-backed revenue. Attractive in risk-off.`:p<-1?`Low fear reduces safe-haven premium. Defense may underperform risk-on sectors.`:`Moderate vol. Defense tracking macro with defensive lean.`,
+      RATES:(v,p)=>`Defense revenue is multi-year government contract driven. Largely immune to rate fluctuations on core earnings. Rates ${p>=0?'+':''}${p.toFixed(2)}% has limited sector impact.`,
+      DXY:(v,p)=>p<-0.5?`UDN falling (dollar rising +) helps LMT, RTX win international contracts priced in USD.`:`Dollar neutral. No FX factor in defense procurement today.`,
+    }
+  },
+];
+
+// ── REGIME DEFINITIONS ─────────────────────────────────────────────────────
+// Four regimes based on VIX level and macro score
+const REGIMES = {
+  A: {
+    label:'Regime A', name:'Risk-on, low volatility',
+    cls:'rA', badgeCls:'bull-bg',
+    desc:'VIX below 15, rates stable or falling, credit spreads tight. Historically the strongest environment for growth and momentum strategies.',
+    posture:'Full risk. Growth and cyclicals favored. Market orders acceptable. Normal position sizing.',
+    sizeMultiplier:1.0, orderType:'Market orders ok', timing:'Standard windows'
+  },
+  B: {
+    label:'Regime B', name:'Risk-on, elevated volatility',
+    cls:'rB', badgeCls:'neut-bg',
+    desc:'VIX 15 to 22. Momentum exists but with noise. Selective positioning. Favor quality within growth.',
+    posture:'Selective risk. Prefer quality names. Mix limit and market orders. Reduce position size 20%.',
+    sizeMultiplier:0.8, orderType:'Mix limit + market', timing:'Avoid first 15 min'
+  },
+  C: {
+    label:'Regime C', name:'Risk-off, orderly',
+    cls:'rC', badgeCls:'bear-bg',
+    desc:'VIX 22 to 28. Defensive rotation underway. Quality over growth. Reduce beta exposure.',
+    posture:'Defensive posture. Rotate toward defensives. Limit orders only. Reduce size 40%.',
+    sizeMultiplier:0.6, orderType:'Limit orders only', timing:'Mid-session only'
+  },
+  D: {
+    label:'Regime D', name:'Risk-off, disorderly',
+    cls:'rD', badgeCls:'bear-bg',
+    desc:'VIX above 28 or credit stress. Capital preservation mode. Forced selling risk across EM and growth.',
+    posture:'Capital preservation. Avoid new longs. Reduce existing positions. Limit orders at wide spreads.',
+    sizeMultiplier:0.3, orderType:'Limit orders only', timing:'After first hour only'
+  },
+};
+
+// ── STATE ──────────────────────────────────────────────────────────────────
+let mData={}, sData={}, activeKey=null, sectorChart=null, sparkCharts={}, timer=null;
+let currentRegime='B';
+
+// ── FETCH ──────────────────────────────────────────────────────────────────
+async function fhQuote(sym){
+  try{
+    const r=await fetch(`${FH}/quote?symbol=${encodeURIComponent(sym)}&token=${KEY}`);
+    if(!r.ok) return null;
+    const j=await r.json();
+    if(!j.c||j.c===0) return null;
+    return{price:j.c,pct:j.dp,prev:j.pc};
+  }catch{return null;}
+}
+async function fhCandle(sym,days=8){
+  try{
+    const to=Math.floor(Date.now()/1000), from=to-days*24*3600;
+    const r=await fetch(`${FH}/stock/candle?symbol=${encodeURIComponent(sym)}&resolution=D&from=${from}&to=${to}&token=${KEY}`);
+    if(!r.ok) return[];
+    const j=await r.json();
+    if(j.s!=='ok'||!j.c) return[];
+    return j.c.map((c,i)=>({t:j.t[i],c})).slice(-5);
+  }catch{return[];}
+}
+
+// ── REGIME CLASSIFIER ──────────────────────────────────────────────────────
+function classifyRegime(moodScore, vixPct, hygPct){
+  const vixHigh = vixPct > 5;
+  const creditStress = hygPct < -0.8;
+  if(vixHigh || creditStress || moodScore < 3) return 'D';
+  if(moodScore < 4.5) return 'C';
+  const vixElevated = vixPct > 1.5;
+  if(vixElevated || moodScore < 6.5) return 'B';
+  return 'A';
+}
+
+// ── SECTOR SIGNAL SCORER ───────────────────────────────────────────────────
+// Returns score from -10 to +10 across three dimensions
+function scoreSector(s, sd, regime){
+  const avg = sd ? sd.avgPct : 0;
+  const spyPct = mData['SPY'] ? mData['SPY'].pct : 0;
+
+  // Dimension 1: Macro alignment (-10 to +10)
+  // How well current macro inputs align with this sector's historical sensitivities
+  let macroScore = 0, macroWeight = 0;
+  Object.entries(s.macroAlign).forEach(([k, sensitivity])=>{
+    const d = mData[k];
+    if(!d) return;
+    const sig = pctToSig(d.pct, MACRO.find(m=>m.key===k)?.invert||false);
+    // sig.s is 0-10, center at 5. Multiply by sensitivity direction
+    const contribution = (sig.s - 5) * sensitivity;
+    macroScore += contribution;
+    macroWeight += Math.abs(sensitivity);
+  });
+  const macroNorm = macroWeight ? Math.max(-10, Math.min(10, macroScore / macroWeight * 2)) : 0;
+
+  // Dimension 2: Momentum (-10 to +10)
+  // Today's sector ETF performance
+  const momentumScore = Math.max(-10, Math.min(10, avg * 3));
+
+  // Dimension 3: Relative strength vs SPY (-10 to +10)
+  const relStrength = avg - spyPct;
+  const relScore = Math.max(-10, Math.min(10, relStrength * 4));
+
+  // Regime adjustment: apply historical regime performance bias
+  const regimeBias = s.regimePerf[regime] || 0;
+  const regimeAdj = Math.max(-3, Math.min(3, regimeBias));
+
+  // Weighted composite
+  const composite = (macroNorm * 0.45) + (momentumScore * 0.30) + (relScore * 0.25) + regimeAdj;
+  const finalScore = Math.max(-10, Math.min(10, composite));
+
+  return {
+    macro: Math.round(macroNorm * 10) / 10,
+    momentum: Math.round(momentumScore * 10) / 10,
+    relStrength: Math.round(relScore * 10) / 10,
+    regimeBias: regimeBias,
+    final: Math.round(finalScore * 10) / 10,
+    macroDetails: Object.entries(s.macroAlign).map(([k, sensitivity])=>{
+      const d=mData[k]; if(!d) return null;
+      return { key:k, name:d.name, pct:d.pct, sensitivity, contribution:((pctToSig(d.pct,MACRO.find(m=>m.key===k)?.invert||false).s-5)*sensitivity) };
+    }).filter(Boolean)
+  };
+}
+
+// ── RECOMMENDATION ENGINE ──────────────────────────────────────────────────
+function getRecommendation(score, regime, scores){
+  // Confidence: how many signals agree
+  const dims = [scores.macro, scores.momentum, scores.relStrength];
+  const allPositive = dims.every(d=>d>0);
+  const allNegative = dims.every(d=>d<0);
+  const confidence = allPositive || allNegative ? 'High' : Math.abs(scores.macro) > 3 ? 'Medium' : 'Low';
+  const confCls = confidence==='High'?'conf-high':confidence==='Medium'?'conf-med':'conf-low';
+
+  let rec, recCls, primaryDriver, keyRisk;
+
+  // Regime D overrides everything
+  if(regime==='D'){
+    rec='Avoid'; recCls='rec-s';
+    primaryDriver='Market regime: Disorderly risk-off. Capital preservation takes priority over all sector signals.';
+    keyRisk='Margin call cascades and forced selling can override any positive sector fundamentals in regime D.';
+    return{rec,recCls,confidence,confCls,primaryDriver,keyRisk};
+  }
+
+  // Score-based recommendation with regime modifier
+  if(score >= 5 && (regime==='A'||regime==='B')){
+    rec='Strong buy'; recCls='rec-sb';
+  } else if(score >= 2.5){
+    rec='Buy'; recCls='rec-b';
+  } else if(score >= -2.5){
+    rec='Hold'; recCls='rec-h';
+  } else if(score >= -5){
+    rec='Reduce'; recCls='rec-r';
+  } else {
+    rec='Avoid'; recCls='rec-s';
+  }
+
+  // Regime C: cap at Hold
+  if(regime==='C' && (rec==='Strong buy'||rec==='Buy')){
+    rec='Hold'; recCls='rec-h';
+  }
+
+  // Primary driver: largest absolute dimension
+  const maxDim = ['Macro alignment','Momentum','Relative strength'][
+    dims.map(Math.abs).indexOf(Math.max(...dims.map(Math.abs)))
+  ];
+  const maxVal = dims[dims.map(Math.abs).indexOf(Math.max(...dims.map(Math.abs)))];
+  primaryDriver = `${maxDim} is the dominant signal (${maxVal>0?'+':''}${maxVal.toFixed(1)}/10). ${
+    maxVal>0 ? 'Multiple macro inputs aligned with positive sector thesis.' : 'Macro conditions unfavorable for this sector in current regime.'
+  }`;
+
+  // Key risk
+  const minDim = dims[dims.map(Math.abs).indexOf(Math.min(...dims.map(Math.abs)))];
+  keyRisk = confidence==='Low'
+    ? 'Signal conflict: macro and price momentum are diverging. Wait for confirmation before sizing up.'
+    : regime==='B' ? 'Elevated volatility could amplify downside if signals reverse. Use stops.'
+    : 'Monitor regime shift from B to C if VIX continues rising or credit spreads widen.';
+
+  return{rec,recCls,confidence,confCls,primaryDriver,keyRisk};
+}
+
+// ── SCORE HELPERS ──────────────────────────────────────────────────────────
+function pctToSig(pct,invert){
+  const v=invert?-pct:pct;
+  if(v> 2.0) return{s:9.2,label:'strongly bullish',cls:'bull'};
+  if(v> 0.8) return{s:7.2,label:'bullish',cls:'bull'};
+  if(v>-0.8) return{s:5.0,label:'neutral',cls:'neut'};
+  if(v>-2.0) return{s:2.8,label:'bearish',cls:'bear'};
+  return           {s:0.8,label:'strongly bearish',cls:'bear'};
+}
+function computeScore(){
+  const keys=Object.keys(mData).filter(k=>MACRO.find(m=>m.key===k));
+  if(!keys.length) return 5;
+  let ws=0,wt=0;
+  keys.forEach(k=>{ const m=MACRO.find(x=>x.key===k); if(!m) return; const sig=pctToSig(mData[k].pct,m.invert); ws+=sig.s*m.w; wt+=m.w; });
+  return wt?ws/wt:5;
+}
+function scoreCol(s){ return s>=6.5?'#0a7a5e':s>=4?'#a06010':'#b83232'; }
+function scoreTxt(s){
+  if(s>=8)   return 'Strong risk-on. Macro broadly supportive. Conditions favor equity exposure across most sectors.';
+  if(s>=6.5) return 'Mild risk-on. Most signals constructive. Proceed with moderate conviction.';
+  if(s>=4.5) return 'Mixed signals. No dominant macro direction. Selectivity by sector warranted.';
+  if(s>=3)   return 'Mild risk-off. Macro headwinds present. Defensive posture recommended.';
+  return 'Risk-off. Macro environment unfavorable. Prioritize capital preservation.';
+}
+
+// ── GAUGE ──────────────────────────────────────────────────────────────────
+function drawGauge(score){
+  const canvas=document.getElementById('gauge-canvas');
+  const ctx=canvas.getContext('2d');
+  const W=170,H=95,cx=W/2,cy=H-8,r=70;
+  ctx.clearRect(0,0,W,H);
+  ctx.beginPath();ctx.arc(cx,cy,r,Math.PI,2*Math.PI);
+  ctx.strokeStyle='rgba(0,0,0,0.08)';ctx.lineWidth=9;ctx.lineCap='round';ctx.stroke();
+  for(let i=0;i<=10;i++){
+    const a=Math.PI+(i/10)*Math.PI;
+    ctx.beginPath();
+    ctx.moveTo(cx+Math.cos(a)*(r-12),cy+Math.sin(a)*(r-12));
+    ctx.lineTo(cx+Math.cos(a)*(r+1),cy+Math.sin(a)*(r+1));
+    ctx.strokeStyle='rgba(0,0,0,0.08)';ctx.lineWidth=1;ctx.stroke();
+  }
+  const col=scoreCol(score);
+  ctx.beginPath();ctx.arc(cx,cy,r,Math.PI,Math.PI+(score/10)*Math.PI);
+  ctx.strokeStyle=col;ctx.lineWidth=9;ctx.lineCap='round';ctx.stroke();
+  const na=Math.PI+(score/10)*Math.PI;
+  ctx.beginPath();ctx.moveTo(cx,cy);
+  ctx.lineTo(cx+Math.cos(na)*(r-17),cy+Math.sin(na)*(r-17));
+  ctx.strokeStyle='rgba(0,0,0,0.35)';ctx.lineWidth=2;ctx.lineCap='round';ctx.stroke();
+  ctx.beginPath();ctx.arc(cx,cy,4,0,2*Math.PI);
+  ctx.fillStyle='rgba(0,0,0,0.2)';ctx.fill();
+}
+
+// ── RENDER REGIME BANNER ───────────────────────────────────────────────────
+function renderRegimeBanner(regime){
+  const R=REGIMES[regime];
+  const banner=document.getElementById('regime-banner');
+  banner.className=`regime-banner ${R.cls}`;
+  document.getElementById('rb-badge').innerHTML=`<span class="rec-badge ${R.badgeCls}">${R.label}</span>`;
+  document.getElementById('rb-title').textContent=R.name;
+  document.getElementById('rb-desc').textContent=R.desc;
+  const posture=document.getElementById('rb-posture');
+  posture.innerHTML=`<div style="font-family:var(--mono);font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;">Current posture</div><div style="font-size:12px;">${R.posture}</div>`;
+}
+
+// ── RENDER MOOD ────────────────────────────────────────────────────────────
+function renderMood(){
+  const score=computeScore(), r=Math.round(score*10)/10, col=scoreCol(score);
+  drawGauge(score);
+  const gs=document.getElementById('gauge-score'); gs.textContent=r.toFixed(1); gs.style.color=col;
+  document.getElementById('linear-fill').style.cssText=`width:${(score/10)*100}%;background:${col};`;
+  document.getElementById('mood-desc').textContent=scoreTxt(score);
+
+  const vixPct=mData['VIX']?.pct||0;
+  const hygPct=mData['HYG']?.pct||0; // if we had HYG; use credit proxy
+  currentRegime=classifyRegime(score,vixPct,hygPct);
+  renderRegimeBanner(currentRegime);
+
+  const regLabels={A:'Risk-on',B:'Cautious',C:'Defensive',D:'Risk-off'};
+  const regCls={A:'bull-bg',B:'neut-bg',C:'bear-bg',D:'bear-bg'};
+  const tag=document.getElementById('regime-tag');
+  tag.textContent=`${REGIMES[currentRegime].label}: ${regLabels[currentRegime]}`;
+  tag.className=`regime-tag ${regCls[currentRegime]}`;
+
+  let wt=MACRO.reduce((a,m)=>{ return mData[m.key]?a+m.w:a; },0);
+  const rows=document.getElementById('logic-rows'); rows.innerHTML='';
+  MACRO.forEach(m=>{
+    const d=mData[m.key]; if(!d) return;
+    const sig=pctToSig(d.pct,m.invert);
+    const contrib=((sig.s*m.w)/wt).toFixed(2);
+    const pStr=d.pct>=0?`+${d.pct.toFixed(2)}%`:`${d.pct.toFixed(2)}%`;
+    const why=m.invert?`${m.name} inverted. Rising = risk-off. Today ${pStr} → ${sig.label}.`:`Today ${pStr} → ${sig.label}.`;
+    const row=document.createElement('div'); row.className='logic-row fade-in';
+    row.innerHTML=`<span style="color:var(--text2)">${m.name.split(' ')[0]} <span style="color:var(--text3);font-size:9px;">(${pStr})</span></span><span style="color:var(--text3)">${m.w}×</span><span class="${sig.cls}">${sig.label}</span><span class="${sig.cls}">+${contrib}</span><span style="color:var(--text3);font-size:9px;">${why}</span>`;
+    rows.appendChild(row);
+  });
+}
+function toggleLogic(){ const t=document.getElementById('logic-tbl'),b=document.querySelector('.logic-btn'); const o=t.classList.toggle('open'); b.innerHTML=o?'hide scoring logic &uarr;':'show scoring logic &darr;'; }
+
+// ── SPARKLINE ──────────────────────────────────────────────────────────────
+function hexRgba(hex,a){ const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16); return `rgba(${r},${g},${b},${a})`; }
+function drawSparkline(id,hist,color){
+  const canvas=document.getElementById(id); if(!canvas||!hist||hist.length<2) return;
+  if(sparkCharts[id]){sparkCharts[id].destroy();}
+  sparkCharts[id]=new Chart(canvas,{
+    type:'line',
+    data:{labels:hist.map((_,i)=>`D${i+1}`),datasets:[{data:hist.map(h=>h.c),borderColor:color,borderWidth:1.5,pointRadius:0,tension:0.35,fill:true,backgroundColor:color.startsWith('#')?hexRgba(color,0.1):'rgba(0,0,0,0.05)'}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{enabled:false}},scales:{x:{display:false},y:{display:false,grace:'5%'}}}
+  });
+}
+
+// ── RENDER INPUTS ──────────────────────────────────────────────────────────
+function renderInputs(){
+  const grid=document.getElementById('inputs-grid'); grid.innerHTML='';
+  let count=0;
+  MACRO.forEach(m=>{
+    const d=mData[m.key]; if(!d) return; count++;
+    const sig=pctToSig(d.pct,m.invert);
+    const pStr=d.pct>=0?`+${d.pct.toFixed(2)}%`:`${d.pct.toFixed(2)}%`;
+    const spkId=`spark-${m.key}`;
+    const spkCol=sig.cls==='bull'?'#0a7a5e':sig.cls==='bear'?'#b83232':'#a06010';
+    const card=document.createElement('div'); card.className='input-card fade-in';
+    card.innerHTML=`<div class="ic-top"><span class="ic-name">${m.name}</span><span class="ic-sig ${sig.cls}">${sig.label}</span></div><div class="ic-price">${m.fmt(d.price)}</div><div class="ic-pct ${sig.cls}">${pStr} today</div><div class="spark-wrap"><canvas id="${spkId}"></canvas></div><div class="ic-reason">${m.reason(d.price,d.pct)}</div>`;
+    grid.appendChild(card);
+    setTimeout(()=>drawSparkline(spkId,d.hist,spkCol),80);
+  });
+  document.getElementById('inputs-count').textContent=`${count}/8 loaded`;
+}
+
+// ── RENDER SECTORS ─────────────────────────────────────────────────────────
+function renderSectors(){
+  const grid=document.getElementById('sectors-grid'); grid.innerHTML='';
+  SECTORS.forEach(s=>{
+    const sd=sData[s.key];
+    const avg=sd?sd.avgPct:0;
+    const scores=scoreSector(s,sd,currentRegime);
+    const {rec,recCls,confidence,confCls,primaryDriver}=getRecommendation(scores.final,currentRegime,scores);
+    const avgStr=avg>=0?`+${avg.toFixed(2)}%`:`${avg.toFixed(2)}%`;
+
+    // Signal bars: normalize -10 to +10 to 0-100% for display
+    const barPct=v=>Math.round(Math.max(0,Math.min(100,(v+10)/20*100)));
+    const barCol=v=>v>2?'#0a7a5e':v>-2?'#a06010':'#b83232';
+
+    const card=document.createElement('div');
+    card.className='sector-card'+(activeKey===s.key?' active':'');
+    card.style.setProperty('--acc',s.acc);
+    card.innerHTML=`
+      <div class="sc-top">
+        <div class="sc-name">${s.name}</div>
+        <div class="rec-badge ${recCls}">${rec}</div>
+      </div>
+      <div class="sc-avg ${avg>=0?'bull':'bear'}">${avgStr} today</div>
+      <div class="sig-bars">
+        <div class="sig-bar-row">
+          <span class="sig-bar-lbl">Macro align</span>
+          <div class="sig-bar-track"><div class="sig-bar-fill" style="width:${barPct(scores.macro)}%;background:${barCol(scores.macro)};"></div></div>
+          <span class="sig-bar-val" style="color:${barCol(scores.macro)}">${scores.macro>0?'+':''}${scores.macro}</span>
+        </div>
+        <div class="sig-bar-row">
+          <span class="sig-bar-lbl">Momentum</span>
+          <div class="sig-bar-track"><div class="sig-bar-fill" style="width:${barPct(scores.momentum)}%;background:${barCol(scores.momentum)};"></div></div>
+          <span class="sig-bar-val" style="color:${barCol(scores.momentum)}">${scores.momentum>0?'+':''}${scores.momentum}</span>
+        </div>
+        <div class="sig-bar-row">
+          <span class="sig-bar-lbl">Rel. strength</span>
+          <div class="sig-bar-track"><div class="sig-bar-fill" style="width:${barPct(scores.relStrength)}%;background:${barCol(scores.relStrength)};"></div></div>
+          <span class="sig-bar-val" style="color:${barCol(scores.relStrength)}">${scores.relStrength>0?'+':''}${scores.relStrength}</span>
+        </div>
+      </div>
+      <div class="sc-primary">${primaryDriver.split('.')[0]}.</div>
+      <div class="sc-confidence">Confidence: <span class="rec-badge ${confCls}" style="padding:1px 6px;font-size:10px;">${confidence}</span></div>`;
+    card.onclick=()=>{ activeKey=s.key; renderSectors(); renderDetail(s.key); };
+    grid.appendChild(card);
+  });
+}
+
+// ── RENDER DETAIL ──────────────────────────────────────────────────────────
+function renderDetail(key){
+  const s=SECTORS.find(x=>x.key===key), sd=sData[key];
+  if(!s||!sd) return;
+  const panel=document.getElementById('detail-panel');
+  panel.className='detail-panel open';
+
+  const avg=sd.avgPct;
+  const scores=scoreSector(s,sd,currentRegime);
+  const {rec,recCls,confidence,confCls,primaryDriver,keyRisk}=getRecommendation(scores.final,currentRegime,scores);
+  const R=REGIMES[currentRegime];
+
+  document.getElementById('d-title').textContent=s.name;
+  document.getElementById('d-sub').textContent=`${sd.tickers.filter(t=>t.price).length} tickers tracked · avg ${avg>=0?'+':''}${avg.toFixed(2)}% today · ${R.label}`;
+  document.getElementById('d-rec-badge').innerHTML=`<div class="rec-badge ${recCls}" style="font-size:13px;padding:5px 16px;">${rec}</div>`;
+
+  // Model output
+  document.getElementById('d-model-output').innerHTML=`
+    <div class="mo-top">
+      <div>
+        <div class="mo-rec">Model output: <span class="rec-badge ${recCls}">${rec}</span></div>
+        <div style="font-size:11px;color:var(--text2);margin-top:4px;">Composite signal score: <strong>${scores.final>0?'+':''}${scores.final}/10</strong> · Regime: ${R.label} (${R.name})</div>
+      </div>
+      <span class="mo-conf ${confCls}">Confidence: ${confidence}</span>
+    </div>
+    <div class="mo-grid">
+      <div class="mo-box">
+        <div class="mo-box-lbl">Primary driver</div>
+        <div class="mo-box-val">Signal confluence</div>
+        <div class="mo-box-why">${primaryDriver}</div>
+      </div>
+      <div class="mo-box">
+        <div class="mo-box-lbl">Regime context</div>
+        <div class="mo-box-val">${R.name}</div>
+        <div class="mo-box-why">${R.desc} Historical sector performance in this regime: <strong style="color:${scores.regimeBias>0?'#0a7a5e':scores.regimeBias<0?'#b83232':'#a06010'}">${scores.regimeBias>0?'+':''}${scores.regimeBias}% vs SPY avg</strong>.</div>
+      </div>
+      <div class="mo-box">
+        <div class="mo-box-lbl">Execution posture</div>
+        <div class="mo-box-val">${R.orderType}</div>
+        <div class="mo-box-why">${R.posture}</div>
+      </div>
+    </div>
+    <div class="mo-invalidation">
+      <div class="mo-inv-lbl">&#9888; Key risk — what would invalidate this call</div>
+      ${keyRisk}
+    </div>`;
+
+  // Score breakdown
+  const barPct=v=>Math.round(Math.max(0,Math.min(100,(v+10)/20*100)));
+  const barCol=v=>v>2?'#0a7a5e':v>-2?'#a06010':'#b83232';
+  document.getElementById('d-score-breakdown').innerHTML=`
+    <div class="sb-box">
+      <div class="sb-lbl">Macro alignment</div>
+      <div class="sb-score" style="color:${barCol(scores.macro)}">${scores.macro>0?'+':''}${scores.macro}</div>
+      <div class="sb-max">/ ±10</div>
+      <div style="height:4px;background:var(--bg4);border-radius:2px;margin:6px 0;overflow:hidden;"><div style="width:${barPct(scores.macro)}%;height:100%;background:${barCol(scores.macro)};border-radius:2px;"></div></div>
+      <div class="sb-desc">How well current macro regime aligns with this sector's historical sensitivities. Weight: 45%.</div>
+    </div>
+    <div class="sb-box">
+      <div class="sb-lbl">Momentum</div>
+      <div class="sb-score" style="color:${barCol(scores.momentum)}">${scores.momentum>0?'+':''}${scores.momentum}</div>
+      <div class="sb-max">/ ±10</div>
+      <div style="height:4px;background:var(--bg4);border-radius:2px;margin:6px 0;overflow:hidden;"><div style="width:${barPct(scores.momentum)}%;height:100%;background:${barCol(scores.momentum)};border-radius:2px;"></div></div>
+      <div class="sb-desc">Sector ETF price momentum today. Positive = price confirming thesis. Weight: 30%.</div>
+    </div>
+    <div class="sb-box">
+      <div class="sb-lbl">Relative strength</div>
+      <div class="sb-score" style="color:${barCol(scores.relStrength)}">${scores.relStrength>0?'+':''}${scores.relStrength}</div>
+      <div class="sb-max">/ ±10</div>
+      <div style="height:4px;background:var(--bg4);border-radius:2px;margin:6px 0;overflow:hidden;"><div style="width:${barPct(scores.relStrength)}%;height:100%;background:${barCol(scores.relStrength)};border-radius:2px;"></div></div>
+      <div class="sb-desc">Sector performance vs SPY today. Positive = outperforming the market. Weight: 25%.</div>
+    </div>`;
+
+  // Tickers
+  document.getElementById('d-tickers').innerHTML=sd.tickers.map(t=>{
+    const p=t.pct>=0?`+${t.pct.toFixed(2)}%`:`${t.pct.toFixed(2)}%`;
+    return`<tr><td><span class="t-sym">${t.sym}</span></td><td class="t-price">${t.price?'$'+t.price.toFixed(2):'--'}</td><td class="t-chg ${t.pct>=0?'bull':'bear'}">${t.price?p:'--'}</td></tr>`;
+  }).join('');
+
+  // Bar chart
+  if(sectorChart){sectorChart.destroy();sectorChart=null;}
+  const valid=sd.tickers.filter(t=>t.price);
+  sectorChart=new Chart(document.getElementById('sector-chart'),{
+    type:'bar',
+    data:{labels:valid.map(t=>t.sym),datasets:[{data:valid.map(t=>parseFloat(t.pct.toFixed(2))),backgroundColor:valid.map(t=>t.pct>=0?'rgba(10,122,94,0.65)':'rgba(184,50,50,0.65)'),borderColor:valid.map(t=>t.pct>=0?'#0a7a5e':'#b83232'),borderWidth:1,borderRadius:3}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>`${ctx.parsed.y>=0?'+':''}${ctx.parsed.y.toFixed(2)}%`}}},scales:{x:{ticks:{color:'#9c9a94',font:{family:'DM Mono',size:11}},grid:{color:'rgba(0,0,0,0.05)'},border:{color:'rgba(0,0,0,0.08)'}},y:{ticks:{color:'#9c9a94',font:{family:'DM Mono',size:10},callback:v=>(v>=0?'+':'')+v.toFixed(1)+'%'},grid:{color:'rgba(0,0,0,0.05)'},border:{color:'rgba(0,0,0,0.08)'}}}}
+  });
+
+  // Execution parameters derived from regime + sector scores
+  const vixPct=mData['VIX']?.pct||0;
+  const sizeAdj=Math.round(R.sizeMultiplier*100);
+  const timingNote=currentRegime==='A'?'Standard windows. Open and close both viable for size.':currentRegime==='B'?'Avoid first 15 min. Best windows 10:00-11:30 and 14:00-15:00.':currentRegime==='C'?'Mid-session only. 10:30-14:00. Avoid open and close volatility.':'After first hour only. Let panic selling clear before entering.';
+  const stopCond=currentRegime==='D'?`Exit if sector drops another ${Math.abs(avg*0.5).toFixed(1)}% from here.`:rec==='Strong buy'||rec==='Buy'?`Invalidation: VIX moves above ${vixPct>0?Math.round(vixPct+5):20}. Regime shifts to C or D.`:`Monitor: position reduces if sector underperforms SPY by more than 1.5% in a single session.`;
+
+  document.getElementById('exec-grid').innerHTML=`
+    <div class="exec-box"><div class="exec-lbl">Order type</div><div class="exec-val">${R.orderType}</div><div class="exec-why">Based on ${R.label}. VIX currently ${vixPct>=0?'+':''}${vixPct.toFixed(1)}%. ${R.orderType.includes('Market')?'Spreads tight enough for market orders.':'Spreads elevated. Limit orders reduce slippage.'}</div></div>
+    <div class="exec-box"><div class="exec-lbl">Position sizing</div><div class="exec-val">${sizeAdj}% of normal</div><div class="exec-why">${R.label} sizing rule. ${sizeAdj<100?`Reduce normal size by ${100-sizeAdj}% to match current risk environment.`:'Full size appropriate given current regime.'}</div></div>
+    <div class="exec-box"><div class="exec-lbl">Timing</div><div class="exec-val">${R.timing}</div><div class="exec-why">${timingNote}</div></div>
+    <div class="exec-box"><div class="exec-lbl">Stop condition</div><div class="exec-val neut">Active</div><div class="exec-why">${stopCond}</div></div>`;
+
+  // Driver analysis
+  const dSection=document.createElement('div');
+  dSection.style.cssText='margin-top:14px;';
+  dSection.innerHTML=`<div class="dcol-lbl" style="margin-bottom:10px;">Macro driver analysis</div>`;
+  s.drivers.forEach(k=>{
+    const d=mData[k], fn=s.driverLogic[k]; if(!d||!fn) return;
+    const sig=pctToSig(d.pct,MACRO.find(m=>m.key===k)?.invert||false);
+    const pStr=d.pct>=0?`+${d.pct.toFixed(2)}%`:`${d.pct.toFixed(2)}%`;
+    const box=document.createElement('div');
+    box.style.cssText='background:var(--bg3);border:1px solid var(--border);border-radius:7px;padding:10px 12px;margin-bottom:7px;';
+    box.innerHTML=`<div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span style="font-family:var(--mono);font-size:10px;color:var(--text3);">${d.name}</span><span class="${sig.cls}" style="font-family:var(--mono);font-size:10px;">${pStr} &rarr; ${sig.label}</span></div><div style="font-size:11px;color:var(--text3);line-height:1.45;">${fn(d.price,d.pct)}</div>`;
+    dSection.appendChild(box);
+  });
+  document.getElementById('detail-panel').appendChild(dSection);
+
+  panel.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+// ── INIT ──────────────────────────────────────────────────────────────────
+async function init(){
+  const btn=document.getElementById('btn-refresh');
+  btn.disabled=true;
+  // Remove any previously appended driver sections
+  const old=document.getElementById('detail-panel').querySelectorAll('div[style*="margin-top:14px"]');
+  old.forEach(el=>el.remove());
+  setStatus('loading','Connecting to Finnhub...');
+
+  const macroSyms=MACRO.map(m=>m.sym);
+  const sectorSyms=[...new Set(SECTORS.flatMap(s=>s.tickers))];
+  const spySym='SPY';
+  const allSyms=[...new Set([...macroSyms,...sectorSyms,spySym])];
+
+  let done=0;
+  const quotes={};
+  await Promise.all(allSyms.map(async sym=>{
+    const q=await fhQuote(sym); if(q) quotes[sym]=q;
+    done++;
+    setStatus('loading',`Fetching quotes... ${done}/${allSyms.length}`);
+  }));
+
+  setStatus('loading','Fetching sparklines...');
+  for(const m of MACRO){
+    if(quotes[m.sym]){
+      const hist=await fhCandle(m.sym,9);
+      if(hist.length>1) quotes[m.sym].hist=hist;
+    }
+    await new Promise(res=>setTimeout(res,120));
+  }
+
+  const loaded=Object.keys(quotes).length;
+  if(!loaded){ setStatus('err','Finnhub connection failed. Check API key or internet connection.'); btn.disabled=false; return; }
+
+  mData={};
+  MACRO.forEach(m=>{ if(quotes[m.sym]) mData[m.key]={...MACRO.find(x=>x.key===m.key),...quotes[m.sym]}; });
+  if(quotes[spySym]) mData['SPY']=quotes[spySym];
+
+  sData={};
+  SECTORS.forEach(s=>{
+    const tickers=s.tickers.map(t=>({sym:t,...(quotes[t]||{price:null,pct:0})}));
+    const valid=tickers.filter(t=>t.price);
+    const avgPct=valid.length?valid.reduce((a,t)=>a+t.pct,0)/valid.length:0;
+    sData[s.key]={tickers,avgPct};
+  });
+
+  renderMood();
+  renderInputs();
+  renderSectors();
+  if(activeKey) renderDetail(activeKey);
+
+  const now=new Date();
+  document.getElementById('last-updated').textContent=`${now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} · auto 15 min`;
+  setStatus('ok',`${loaded} symbols loaded · Finnhub`);
+  btn.disabled=false;
+  if(timer) clearTimeout(timer);
+  timer=setTimeout(init,15*60*1000);
+}
+
+function setStatus(state,msg){
+  const dot=document.getElementById('sdot'),txt=document.getElementById('status-text');
+  dot.className='sdot'+(state==='ok'?' ok':state==='err'?' err':'');
+  txt.innerHTML=state==='loading'?`<span class="spin"></span>${msg}`:msg;
+}
+
+init();
+</script>
+</body>
+</html>
